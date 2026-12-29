@@ -7,3 +7,40 @@ jcstress {
     includeTests = true
     mode = project.getProperties().getOrDefault("mode", "quick")
 }
+
+// The plugin adds the stress and test runtimes to the launcher, but its
+// distribution only includes the project JAR and the two configurations below.
+def packagedLibraries = files(tasks.named('jcstressJar')) +
+    configurations.jcstress + configurations.runtimeClasspath
+def launchScripts = tasks.named('jcstressScripts')
+distributions.named('jcstress') {
+    contents {
+        from(launchScripts.map { it.classpath - packagedLibraries }) { into 'lib' }
+    }
+}
+
+// Check the distributions themselves. Running the Gradle task uses the build classpath.
+def launcherLibraries = launchScripts.map { scripts ->
+    scripts.classpath.files.collect { it.name }.sort()
+}
+def stressZip = tasks.named('jcstressDistZip').flatMap { it.archiveFile }
+def stressTar = tasks.named('jcstressDistTar').flatMap { it.archiveFile }
+def verifyStressArchives = tasks.register('verifyJcstressDistribution') {
+    group = 'verification'
+    description = 'Check that the ZIP and TAR include the libraries referenced by the stress launcher.'
+    inputs.files(stressZip, stressTar)
+    inputs.property('launcherLibraries', launcherLibraries)
+    doLast {
+        def expected = launcherLibraries.get()
+        [zipTree(stressZip), tarTree(stressTar)].each { archive ->
+            def packaged = archive.matching { include '*/lib/*.jar' }.files.collect { it.name }.sort()
+            if (packaged != expected) {
+                throw new GradleException("JCStress libraries in ${archive}: " +
+                    "missing ${expected - packaged}, unexpected ${packaged - expected}")
+            }
+        }
+    }
+}
+tasks.named('check') {
+    dependsOn verifyStressArchives
+}
