@@ -939,7 +939,8 @@ public final class RingBuffer<E> extends RingBufferFields<E> implements Cursored
 
     private <A> void batchOverRuns(final A[] arg0, final int batchStartsAt, final int batchSize)
     {
-        if (batchStartsAt + batchSize > arg0.length)
+        // Both arguments are non-negative here. Check the range before claiming any sequence.
+        if (batchStartsAt > arg0.length - batchSize)
         {
             throw new IllegalArgumentException(
                 "A batchSize of: " + batchSize +
